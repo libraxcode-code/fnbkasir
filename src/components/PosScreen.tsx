@@ -118,11 +118,11 @@ export function PosScreen({
   const isStaffMeal = mode === 'STAFF_MEAL';
 
   return (
-    <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden bg-white">
+    <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-y-auto lg:overflow-hidden bg-white">
       {/* LEFT 65%: Katalog Menu & Pencarian */}
       <section
         aria-label="Katalog Menu"
-        className="w-full lg:w-[65%] flex flex-col min-h-0 border-b-[1.5px] lg:border-b-0 lg:border-r-[1.5px] border-[#09090B] bg-[#F8FAFC]"
+        className="w-full lg:w-[65%] flex flex-col min-h-[55vh] lg:min-h-0 border-b-[1.5px] lg:border-b-0 lg:border-r-[1.5px] border-[#09090B] bg-[#F8FAFC]"
       >
         {/* Search & Category Controls */}
         <div className="p-4 bg-white border-b border-[#CBD5E1] space-y-3 shrink-0">
@@ -139,9 +139,9 @@ export function PosScreen({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label="Cari menu atau SKU"
                 placeholder="Cari nama menu atau SKU..."
-                className="w-full h-10 pl-9 pr-20 bg-white border-[1.5px] border-[#09090B] rounded-[2px] text-sm text-[#09090B] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#09090B]/20"
+                className="w-full h-10 pl-9 pr-3 sm:pr-20 bg-white border-[1.5px] border-[#09090B] rounded-[2px] text-sm text-[#09090B] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#09090B]/20"
               />
-              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-mono-num font-semibold text-slate-600 bg-[#F8FAFC] border border-[#CBD5E1] px-1.5 py-0.5 rounded-[2px]">
+              <span className="hidden sm:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-mono-num font-semibold text-slate-600 bg-[#F8FAFC] border border-[#CBD5E1] px-1.5 py-0.5 rounded-[2px]">
                 [F2] Cari
               </span>
             </div>

@@ -12,6 +12,7 @@ interface SettingsScreenProps {
 }
 
 interface DesktopPlatformInfo {
+  isMobile: boolean;
   osLabel: string;
   fileManager: string;
   autostartBackend: string;
@@ -23,8 +24,19 @@ function detectDesktopPlatform(appLocalDataDir: string): DesktopPlatformInfo {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent.toLowerCase() : '';
   const pathLower = appLocalDataDir.toLowerCase();
 
+  if (ua.includes('android') || pathLower.includes('/data/user/') || pathLower.includes('/data/data/')) {
+    return {
+      isMobile: true,
+      osLabel: 'Android',
+      fileManager: 'Penyimpanan Internal Aplikasi',
+      autostartBackend: 'Tidak berlaku di Android',
+      dataLocationLabel: 'App Private Storage (Android)',
+      appInstallLocation: 'APK Terpasang',
+    };
+  }
   if (pathLower.includes('/library/application support') || ua.includes('mac os')) {
     return {
+      isMobile: false,
       osLabel: 'macOS',
       fileManager: 'Finder',
       autostartBackend: 'macOS LaunchAgent (Login Items)',
@@ -34,6 +46,7 @@ function detectDesktopPlatform(appLocalDataDir: string): DesktopPlatformInfo {
   }
   if (pathLower.includes('/.local/share') || (ua.includes('linux') && !ua.includes('android'))) {
     return {
+      isMobile: false,
       osLabel: 'Linux',
       fileManager: 'File Manager',
       autostartBackend: 'XDG Autostart (~/.config/autostart)',
@@ -42,6 +55,7 @@ function detectDesktopPlatform(appLocalDataDir: string): DesktopPlatformInfo {
     };
   }
   return {
+    isMobile: false,
     osLabel: 'Windows',
     fileManager: 'Windows Explorer',
     autostartBackend: 'Windows Registry HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run',
@@ -151,9 +165,9 @@ export function SettingsScreen({
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Left Column: System Auto-Start & Local Data Directory */}
+        {/* Left Column: System Auto-Start (Desktop) & Local Data Directory */}
         <div className="space-y-5">
-          {/* Auto-Start Card */}
+          {!platformInfo.isMobile && (
           <section className="bg-white border-[1.5px] border-[#09090B] rounded-[2px] p-5 space-y-4">
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1">
@@ -203,6 +217,7 @@ export function SettingsScreen({
               </button>
             </div>
           </section>
+          )}
 
           {/* Local Storage & Backup Directory Card */}
           <section className="bg-white border-[1.5px] border-[#09090B] rounded-[2px] p-5 space-y-4">
@@ -242,14 +257,16 @@ export function SettingsScreen({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleOpenFolder}
-              className="w-full h-10 px-4 bg-[#09090B] hover:bg-slate-800 text-white rounded-[2px] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <FolderOpen className="w-4 h-4" aria-hidden="true" />
-              Buka Folder Database &amp; Backup
-            </button>
+            {!platformInfo.isMobile && (
+              <button
+                type="button"
+                onClick={handleOpenFolder}
+                className="w-full h-10 px-4 bg-[#09090B] hover:bg-slate-800 text-white rounded-[2px] text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <FolderOpen className="w-4 h-4" aria-hidden="true" />
+                Buka Folder Database &amp; Backup
+              </button>
+            )}
 
             {folderNotice && (
               <div

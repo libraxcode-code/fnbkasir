@@ -1,7 +1,9 @@
 use chrono::Local;
 use rusqlite::{params, Connection};
 use tauri::{AppHandle, State};
+#[cfg(desktop)]
 use tauri_plugin_autostart::ManagerExt as AutostartManagerExt;
+#[cfg(desktop)]
 use tauri_plugin_opener::OpenerExt;
 
 use crate::db_manager::{DbError, DbManager};
@@ -119,12 +121,15 @@ fn load_recipes_from_conn(conn: &Connection) -> Result<Vec<ProductRecipe>, DbErr
 
 #[tauri::command]
 pub fn get_bootstrap_state(
-    app: AppHandle,
+    #[allow(unused_variables)] app: AppHandle,
     db: State<'_, DbManager>,
 ) -> Result<BootstrapState, String> {
     let periods = db.list_periods().map_err(err_str)?;
     let system_paths = db.get_system_paths().map_err(err_str)?;
+    #[cfg(desktop)]
     let autostart_enabled = app.autolaunch().is_enabled().unwrap_or(false);
+    #[cfg(not(desktop))]
+    let autostart_enabled = false;
 
     let active_guard = db.active.read().map_err(err_str)?;
     let conn = active_guard.conn.lock().map_err(err_str)?;
@@ -749,25 +754,54 @@ pub fn get_system_paths(db: State<'_, DbManager>) -> Result<SystemPathsInfo, Str
 }
 
 #[tauri::command]
-pub fn open_data_folder(app: AppHandle, db: State<'_, DbManager>) -> Result<(), String> {
-    let dir_path = db.app_local_data_dir.to_string_lossy().to_string();
-    app.opener()
-        .open_path(dir_path, None::<&str>)
-        .map_err(err_str)
-}
-
-#[tauri::command]
-pub fn get_autostart_status(app: AppHandle) -> Result<bool, String> {
-    app.autolaunch().is_enabled().map_err(err_str)
-}
-
-#[tauri::command]
-pub fn set_autostart_enabled(app: AppHandle, enabled: bool) -> Result<bool, String> {
-    let autolaunch = app.autolaunch();
-    if enabled {
-        autolaunch.enable().map_err(err_str)?;
-    } else {
-        autolaunch.disable().map_err(err_str)?;
+pub fn open_data_folder(
+    #[allow(unused_variables)] app: AppHandle,
+    #[allow(unused_variables)] db: State<'_, DbManager>,
+) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        let dir_path = db.app_local_data_dir.to_string_lossy().to_string();
+        app.opener()
+            .open_path(dir_path, None::<&str>)
+            .map_err(err_str)
     }
-    autolaunch.is_enabled().map_err(err_str)
+    #[cfg(not(desktop))]
+    {
+        Err("Buka folder data hanya tersedia di aplikasi desktop.".to_string())
+    }
+}
+
+#[tauri::command]
+pub fn get_autostart_status(
+    #[allow(unused_variables)] app: AppHandle,
+) -> Result<bool, String> {
+    #[cfg(desktop)]
+    {
+        app.autolaunch().is_enabled().map_err(err_str)
+    }
+    #[cfg(not(desktop))]
+    {
+        Ok(false)
+    }
+}
+
+#[tauri::command]
+pub fn set_autostart_enabled(
+    #[allow(unused_variables)] app: AppHandle,
+    #[allow(unused_variables)] enabled: bool,
+) -> Result<bool, String> {
+    #[cfg(desktop)]
+    {
+        let autolaunch = app.autolaunch();
+        if enabled {
+            autolaunch.enable().map_err(err_str)?;
+        } else {
+            autolaunch.disable().map_err(err_str)?;
+        }
+        autolaunch.is_enabled().map_err(err_str)
+    }
+    #[cfg(not(desktop))]
+    {
+        Ok(false)
+    }
 }

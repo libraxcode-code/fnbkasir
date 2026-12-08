@@ -155,9 +155,84 @@ jobs:
           args: ${{ matrix.args }}
           retryAttempts: 2
 
+  build-android:
+    name: Build Android (APK arm64)
+    needs: create-release
+    permissions:
+      contents: write
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK & Build Tools
+        run: |
+          sdkmanager "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> $GITHUB_ENV
+
+      - name: Install Rust stable (Android target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Initialize Tauri Android project
+        run: npx tauri android init --ci
+
+      - name: Build Android APK (aarch64)
+        run: npx tauri android build --apk --target aarch64
+
+      - name: Sign & Upload Android APK to Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ needs.create-release.outputs.tag_name }}
+        run: |
+          UNSIGNED_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          if [ -z "$UNSIGNED_APK" ]; then
+            echo "APK output not found!"
+            exit 1
+          fi
+          VERSION="${TAG_NAME#v}"
+          OUT_APK="KasirFNB_${VERSION}_android_arm64.apk"
+          keytool -genkeypair -v \
+            -keystore /tmp/kasirfnb-release.keystore \
+            -alias kasirfnb \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass kasirfnb123 -keypass kasirfnb123 \
+            -dname "CN=KasirFNB, OU=POS, O=KasirFNB, L=Jakarta, ST=JK, C=ID"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+            --ks /tmp/kasirfnb-release.keystore \
+            --ks-pass pass:kasirfnb123 \
+            --key-pass pass:kasirfnb123 \
+            --out "$OUT_APK" \
+            "$UNSIGNED_APK"
+          gh release upload "$TAG_NAME" "$OUT_APK" --clobber
+
   publish-release:
     name: Publish Release
-    needs: [create-release, build-tauri]
+    needs: [create-release, build-tauri, build-android]
     if: ${{ !inputs.draft }}
     permissions:
       contents: write

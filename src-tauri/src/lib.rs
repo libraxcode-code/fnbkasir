@@ -3,38 +3,48 @@ pub mod db_manager;
 pub mod models;
 pub mod report_service;
 
+#[cfg(desktop)]
 use std::fs;
 use tauri::Manager;
+#[cfg(desktop)]
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as AutostartManagerExt};
 
 use crate::db_manager::DbManager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_autostart::init(
+    let mut builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
+
+    #[cfg(desktop)]
+    {
+        builder = builder.plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             Some(vec!["--autostart"]),
-        ))
+        ));
+    }
+
+    builder
         .setup(|app| {
-            // Gunakan %LOCALAPPDATA%\com.kasirfnb.pos\ agar aman dari izin tulis C:\Program Files\
+            // Gunakan direktori AppLocalData OS (aman dari izin tulis sistem)
             let local_data_dir = app
                 .path()
                 .app_local_data_dir()
-                .expect("Gagal memperoleh direktori AppLocalData Windows");
+                .expect("Gagal memperoleh direktori AppLocalData");
 
             let db_manager = DbManager::initialize(local_data_dir.clone())
                 .expect("Gagal menginisialisasi Multi-Database SQLite");
 
-            // Aktifkan Auto-Start Windows otomatis saat aplikasi pertama kali dijalankan
-            let first_run_marker = local_data_dir.join(".autostart_initialized");
-            if !first_run_marker.exists() {
-                let autolaunch = app.autolaunch();
-                if let Ok(false) = autolaunch.is_enabled() {
-                    let _ = autolaunch.enable();
+            // Aktifkan Auto-Start desktop otomatis saat aplikasi pertama kali dijalankan
+            #[cfg(desktop)]
+            {
+                let first_run_marker = local_data_dir.join(".autostart_initialized");
+                if !first_run_marker.exists() {
+                    let autolaunch = app.autolaunch();
+                    if let Ok(false) = autolaunch.is_enabled() {
+                        let _ = autolaunch.enable();
+                    }
+                    let _ = fs::write(&first_run_marker, "1");
                 }
-                let _ = fs::write(&first_run_marker, "1");
             }
 
             app.manage(db_manager);
