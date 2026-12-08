@@ -1,0 +1,8 @@
+{
+  "name": "KasirTegas POS",
+  "description": "Sistem Kasir (POS) dan Manajemen Inventory F&B Multi-Database Bulanan dengan Tutup Bulan, Laporan Lintas Periode, dan Auto-Start Windows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
