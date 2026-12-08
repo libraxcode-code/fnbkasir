@@ -296,12 +296,16 @@ test('calculateInventoryValuation excludes recipe-backed menus to prevent double
   assert.equal(valuation.rawMaterialValue, 20000);
   assert.equal(valuation.nonRecipeMenuValue, 20000);
   assert.equal(valuation.realAssetValue, 40000);
+  assert.equal(valuation.menuHppValue, 120000);
+  assert.equal(valuation.allValue, 140000);
   assert.equal(valuation.menuRetailValue, 350000);
 
   // Without the non-recipe bottled water, realAssetValue strictly equals raw materials only
   const rawOnlyScenario = calculateInventoryValuation(products.slice(0, 3), recipes);
   assert.equal(rawOnlyScenario.realAssetValue, 20000);
   assert.equal(rawOnlyScenario.rawMaterialValue, 20000);
+  assert.equal(rawOnlyScenario.menuHppValue, 100000);
+  assert.equal(rawOnlyScenario.allValue, 120000);
   assert.equal(rawOnlyScenario.menuRetailValue, 300000);
 });
 
