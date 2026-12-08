@@ -17,6 +17,22 @@ fn err_str(e: impl ToString) -> String {
     e.to_string()
 }
 
+fn compute_product_unit_hpp(
+    conn: &Connection,
+    product_id: i64,
+    fallback_buy_price: f64,
+) -> Result<f64, DbError> {
+    let recipe_sum: Option<f64> = conn.query_row(
+        "SELECT CASE WHEN COUNT(*) > 0 THEN SUM(pr.qty_needed * ing.buy_price) ELSE NULL END
+         FROM product_recipes pr
+         JOIN products ing ON ing.id = pr.ingredient_product_id
+         WHERE pr.menu_product_id = ?1",
+        params![product_id],
+        |r| r.get(0),
+    )?;
+    Ok(recipe_sum.unwrap_or(fallback_buy_price))
+}
+
 fn load_store_settings_from_conn(conn: &Connection) -> Result<StoreSettings, DbError> {
     Ok(conn.query_row(
         "SELECT id, store_name, address, phone, receipt_footer FROM store_settings WHERE id = 1",
@@ -610,10 +626,11 @@ pub fn record_stock_adjustment(
     )
     .map_err(err_str)?;
 
-    // Jika WASTE, catat juga di tabel transactions agar HPP Waste tercatat otomatis di laporan laba rugi
+    // Jika WASTE, catat juga di tabel transactions agar HPP Waste (via resep BOM jika ada) tercatat otomatis di laporan laba rugi
     if log_type == "WASTE" {
         let waste_qty = request.qty_change.abs();
-        let waste_hpp = waste_qty * buy_price;
+        let unit_hpp = compute_product_unit_hpp(&tx, request.product_id, buy_price).map_err(err_str)?;
+        let waste_hpp = waste_qty * unit_hpp;
         let existing_count: i64 = tx
             .query_row("SELECT COUNT(*) FROM transactions", [], |r| r.get(0))
             .map_err(err_str)?;
@@ -643,7 +660,7 @@ pub fn record_stock_adjustment(
                 transaction_id, product_id, product_name_snapshot, qty,
                 buy_price_snapshot, sell_price_snapshot, subtotal
             ) VALUES (?1, ?2, ?3, ?4, ?5, 0, 0)",
-            params![tx_id, request.product_id, name, waste_qty, buy_price],
+            params![tx_id, request.product_id, name, waste_qty, unit_hpp],
         )
         .map_err(err_str)?;
     }

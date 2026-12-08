@@ -177,6 +177,9 @@ export function MonthEndClosingScreen({
                   <p className="text-base font-mono-num font-bold text-[#09090B] mt-1">
                     {formatRupiah(preview.closingInventoryValue)}
                   </p>
+                  <p className="text-[10px] text-slate-500 mt-0.5">
+                    Bahan baku + menu non-resep
+                  </p>
                 </div>
               </div>
             </div>

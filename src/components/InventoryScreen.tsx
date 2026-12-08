@@ -10,6 +10,7 @@ import type {
   StockAdjustmentRequest,
 } from '../types/pos';
 import {
+  calculateInventoryValuation,
   calculateUnitHpp,
   evaluateMenuIngredientStatus,
   formatQty,
@@ -27,6 +28,7 @@ interface InventoryScreenProps {
 }
 
 type InventoryFilter = 'ALL' | 'MENU' | 'RAW_MATERIAL' | 'LOW_STOCK';
+type ValuationMode = 'REAL_ASSET' | 'RAW_MATERIAL' | 'MENU' | 'ALL';
 
 export function InventoryScreen({
   products,
@@ -39,6 +41,7 @@ export function InventoryScreen({
 }: InventoryScreenProps) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<InventoryFilter>('ALL');
+  const [valuationMode, setValuationMode] = useState<ValuationMode>('REAL_ASSET');
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [adjustTarget, setAdjustTarget] = useState<Product | null>(null);
@@ -87,12 +90,18 @@ export function InventoryScreen({
   }, [products, search, filter]);
 
   const stats = useMemo(() => {
-    const totalAssetValue = products.reduce((sum, p) => sum + Math.max(0, p.stock) * p.buyPrice, 0);
+    const valuation = calculateInventoryValuation(products, recipes);
     const lowStockCount = products.filter((p) => p.stock <= p.minStock).length;
     const menuCount = products.filter((p) => p.productType === 'MENU').length;
     const rawCount = products.filter((p) => p.productType === 'RAW_MATERIAL').length;
-    return { totalAssetValue, lowStockCount, menuCount, rawCount };
-  }, [products]);
+    return { valuation, lowStockCount, menuCount, rawCount };
+  }, [products, recipes]);
+
+  const editingHasRecipes = Boolean(
+    editingProduct &&
+      formType === 'MENU' &&
+      recipes.some((r) => r.menuProductId === editingProduct.id)
+  );
 
   const openCreateModal = () => {
     setActionError(null);
@@ -251,11 +260,62 @@ export function InventoryScreen({
           </p>
         </div>
         <div className="p-4">
-          <p className="text-xs font-semibold text-slate-500">Nilai Aset Persediaan</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-slate-500">Nilai Aset Persediaan</p>
+            <div
+              role="group"
+              aria-label="Mode tampilan nilai persediaan"
+              className="inline-flex flex-wrap border border-[#CBD5E1] rounded-[2px] overflow-hidden"
+            >
+              {(
+                [
+                  { id: 'REAL_ASSET', label: 'Aset Riil' },
+                  { id: 'RAW_MATERIAL', label: 'Bahan' },
+                  { id: 'MENU', label: 'Menu' },
+                  { id: 'ALL', label: 'Semua' },
+                ] as { id: ValuationMode; label: string }[]
+              ).map((opt) => {
+                const active = valuationMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setValuationMode(opt.id)}
+                    className={`px-1.5 py-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#09090B] text-white'
+                        : 'bg-white text-slate-600 hover:text-[#09090B]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <p className="text-xl font-mono-num font-bold text-[#09090B] mt-1">
-            {formatRupiah(stats.totalAssetValue)}
+            {formatRupiah(
+              valuationMode === 'RAW_MATERIAL'
+                ? stats.valuation.rawMaterialValue
+                : valuationMode === 'MENU'
+                  ? stats.valuation.menuHppValue
+                  : valuationMode === 'ALL'
+                    ? stats.valuation.allValue
+                    : stats.valuation.realAssetValue
+            )}
           </p>
-          <p className="text-[11px] text-slate-500 mt-0.5">Valuasi berbasis Harga Beli</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            {valuationMode === 'RAW_MATERIAL'
+              ? `Khusus bahan baku (${stats.rawCount} SKU)`
+              : valuationMode === 'MENU'
+                ? `HPP menu · Jual ${formatRupiah(stats.valuation.menuRetailValue)}`
+                : valuationMode === 'ALL'
+                  ? `Bahan baku + HPP menu (${products.length} SKU)`
+                  : stats.valuation.nonRecipeMenuValue > 0
+                    ? `Bahan baku + menu non-resep`
+                    : `Bahan baku (menu resep dikecualikan)`}
+          </p>
         </div>
         <div className="p-4">
           <p className="text-xs font-semibold text-slate-500">Peringatan Stok Menipis</p>
@@ -615,10 +675,22 @@ export function InventoryScreen({
                   id="prod-buy"
                   type="number"
                   min={0}
-                  value={formBuyPrice}
+                  disabled={editingHasRecipes}
+                  value={
+                    editingHasRecipes && editingProduct
+                      ? calculateUnitHpp(editingProduct, recipes)
+                      : formBuyPrice
+                  }
                   onChange={(e) => setFormBuyPrice(Number(e.target.value) || 0)}
-                  className="w-full h-9 px-2.5 font-mono-num border border-[#CBD5E1] focus:border-[#09090B] rounded-[2px]"
+                  className="w-full h-9 px-2.5 font-mono-num border border-[#CBD5E1] focus:border-[#09090B] rounded-[2px] disabled:bg-slate-100"
                 />
+                {formType === 'MENU' && (
+                  <span className="block text-[10px] text-slate-500 mt-1">
+                    {editingHasRecipes
+                      ? 'HPP otomatis dari Resep BOM (tidak dihitung ganda di aset).'
+                      : 'Isi 0 jika menu memakai Resep BOM (bahan baku).'}
+                  </span>
+                )}
               </div>
 
               <div>

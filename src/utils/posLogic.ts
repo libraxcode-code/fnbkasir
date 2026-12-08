@@ -79,6 +79,57 @@ export function calculateUnitHpp(product: Product, recipes: ProductRecipe[]): nu
   return menuRecipes.reduce((sum, r) => sum + r.qtyNeeded * r.ingredientBuyPrice, 0);
 }
 
+export interface InventoryValuation {
+  rawMaterialValue: number;
+  nonRecipeMenuValue: number;
+  realAssetValue: number;
+  menuHppValue: number;
+  allValue: number;
+  menuRetailValue: number;
+}
+
+/**
+ * Menghitung valuasi persediaan tanpa double-counting menu yang memakai resep BOM:
+ * - Bahan Baku (`RAW_MATERIAL`): `max(0, stock) * buyPrice`
+ * - Menu tanpa resep BOM: `max(0, stock) * buyPrice` (barang jadi siap jual)
+ * - Menu dengan resep BOM: dikecualikan dari `realAssetValue` karena nilainya sudah dihitung pada bahan baku
+ * - `menuHppValue`: total nilai stok `MENU` berbasis `calculateUnitHpp` (HPP resep jika ada, atau `buyPrice`)
+ * - `allValue`: gabungan `rawMaterialValue + menuHppValue`
+ */
+export function calculateInventoryValuation(
+  products: Product[],
+  recipes: ProductRecipe[]
+): InventoryValuation {
+  const menuIdsWithRecipe = new Set(recipes.map((r) => r.menuProductId));
+  let rawMaterialValue = 0;
+  let nonRecipeMenuValue = 0;
+  let menuHppValue = 0;
+  let menuRetailValue = 0;
+
+  for (const p of products) {
+    const qty = Math.max(0, p.stock);
+    if (p.productType === 'RAW_MATERIAL') {
+      rawMaterialValue += qty * p.buyPrice;
+    } else {
+      const unitHpp = calculateUnitHpp(p, recipes);
+      menuHppValue += qty * unitHpp;
+      menuRetailValue += qty * p.sellPrice;
+      if (!menuIdsWithRecipe.has(p.id)) {
+        nonRecipeMenuValue += qty * p.buyPrice;
+      }
+    }
+  }
+
+  return {
+    rawMaterialValue,
+    nonRecipeMenuValue,
+    realAssetValue: rawMaterialValue + nonRecipeMenuValue,
+    menuHppValue,
+    allValue: rawMaterialValue + menuHppValue,
+    menuRetailValue,
+  };
+}
+
 export interface CartTotals {
   grossSales: number;
   effectiveDiscount: number;

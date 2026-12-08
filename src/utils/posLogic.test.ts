@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calculateCartTotals,
+  calculateInventoryValuation,
   computeNextPeriod,
   evaluateMenuIngredientStatus,
   formatInvoiceNumber,
@@ -209,4 +210,105 @@ test('BrowserMultiDbEngine deducts menu + BOM recipe raw materials and executes 
   assert.ok(allReport.transactions.some((t) => t.invoiceNumber === 'INV-202611-0002'));
   assert.ok(allReport.transactions.some((t) => t.invoiceNumber === 'INV-202612-0004'));
   assert.ok(allReport.transactions.some((t) => t.invoiceNumber === 'INV-202701-0001'));
+});
+
+test('calculateInventoryValuation excludes recipe-backed menus to prevent double counting', () => {
+  const products = [
+    {
+      id: 1,
+      sku: 'mnu1',
+      name: 'Kopi Hitam Manis',
+      categoryId: 2,
+      categoryName: 'Kopi & Espresso',
+      productType: 'MENU' as const,
+      buyPrice: 2000, // stale/manual base cost on recipe menu must not inflate real asset value
+      sellPrice: 3000,
+      stock: 100,
+      minStock: 5,
+      unit: 'gelas',
+      updatedAt: '2026-12-08 00:00:00',
+    },
+    {
+      id: 2,
+      sku: '1',
+      name: 'Biji Kopi',
+      categoryId: 5,
+      categoryName: 'Bahan Baku',
+      productType: 'RAW_MATERIAL' as const,
+      buyPrice: 100,
+      sellPrice: 0,
+      stock: 100,
+      minStock: 5,
+      unit: 'gram',
+      updatedAt: '2026-12-08 00:00:00',
+    },
+    {
+      id: 3,
+      sku: '2',
+      name: 'Gula Pasir',
+      categoryId: 5,
+      categoryName: 'Bahan Baku',
+      productType: 'RAW_MATERIAL' as const,
+      buyPrice: 100,
+      sellPrice: 0,
+      stock: 100,
+      minStock: 5,
+      unit: 'gram',
+      updatedAt: '2026-12-08 00:00:00',
+    },
+    {
+      id: 4,
+      sku: 'mnu2',
+      name: 'Air Mineral Botol',
+      categoryId: 3,
+      categoryName: 'Minuman Non-Kopi',
+      productType: 'MENU' as const,
+      buyPrice: 2000,
+      sellPrice: 5000,
+      stock: 10,
+      minStock: 5,
+      unit: 'botol',
+      updatedAt: '2026-12-08 00:00:00',
+    },
+  ];
+  const recipes = [
+    {
+      id: 1,
+      menuProductId: 1,
+      ingredientProductId: 2,
+      ingredientName: 'Biji Kopi',
+      ingredientUnit: 'gram',
+      ingredientBuyPrice: 100,
+      qtyNeeded: 5,
+    },
+    {
+      id: 2,
+      menuProductId: 1,
+      ingredientProductId: 3,
+      ingredientName: 'Gula Pasir',
+      ingredientUnit: 'gram',
+      ingredientBuyPrice: 100,
+      qtyNeeded: 5,
+    },
+  ];
+
+  const valuation = calculateInventoryValuation(products, recipes);
+  assert.equal(valuation.rawMaterialValue, 20000);
+  assert.equal(valuation.nonRecipeMenuValue, 20000);
+  assert.equal(valuation.realAssetValue, 40000);
+  assert.equal(valuation.menuRetailValue, 350000);
+
+  // Without the non-recipe bottled water, realAssetValue strictly equals raw materials only
+  const rawOnlyScenario = calculateInventoryValuation(products.slice(0, 3), recipes);
+  assert.equal(rawOnlyScenario.realAssetValue, 20000);
+  assert.equal(rawOnlyScenario.rawMaterialValue, 20000);
+  assert.equal(rawOnlyScenario.menuRetailValue, 300000);
+});
+
+test('BrowserMultiDbEngine closingInventoryValue matches calculateInventoryValuation realAssetValue', () => {
+  const engine = new BrowserMultiDbEngine(false);
+  const boot = engine.getBootstrapState();
+  const preview = engine.getMonthEndClosingPreview();
+  const expected = calculateInventoryValuation(boot.products, boot.recipes);
+  assert.equal(preview.closingInventoryValue, expected.realAssetValue);
 });

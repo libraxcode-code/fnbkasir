@@ -367,6 +367,26 @@ impl DbManager {
         Ok(backups)
     }
 
+    /// Hitung nilai aset persediaan riil (Bahan Baku + Menu non-resep BOM) agar tidak double-counting.
+    pub fn compute_closing_inventory_value(conn: &Connection) -> DbResult<f64> {
+        Ok(conn.query_row(
+            "SELECT COALESCE(SUM(
+                CASE
+                    WHEN stock > 0 AND (
+                        product_type = 'RAW_MATERIAL'
+                        OR NOT EXISTS (
+                            SELECT 1 FROM product_recipes pr WHERE pr.menu_product_id = products.id
+                        )
+                    )
+                    THEN stock * buy_price
+                    ELSE 0
+                END
+            ), 0) FROM products",
+            [],
+            |r| r.get(0),
+        )?)
+    }
+
     pub fn get_month_end_closing_preview(&self) -> DbResult<MonthEndClosingPreview> {
         let active_guard = self
             .active
@@ -400,16 +420,15 @@ impl DbManager {
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
         )?;
 
-        let (closing_inventory_value, products_to_carry_over, low_stock_count): (f64, i64, i64) =
-            conn.query_row(
-                "SELECT
-                    COALESCE(SUM(CASE WHEN stock > 0 THEN stock * buy_price ELSE 0 END), 0),
-                    COUNT(*),
-                    COALESCE(SUM(CASE WHEN stock <= min_stock THEN 1 ELSE 0 END), 0)
-                 FROM products",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )?;
+        let closing_inventory_value = Self::compute_closing_inventory_value(&conn)?;
+        let (products_to_carry_over, low_stock_count): (i64, i64) = conn.query_row(
+            "SELECT
+                COUNT(*),
+                COALESCE(SUM(CASE WHEN stock <= min_stock THEN 1 ELSE 0 END), 0)
+             FROM products",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
 
         Ok(MonthEndClosingPreview {
             active_period: active_guard.period.clone(),
@@ -490,11 +509,7 @@ impl DbManager {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
             )?;
 
-            let closing_inv_value: f64 = old_conn.query_row(
-                "SELECT COALESCE(SUM(CASE WHEN stock > 0 THEN stock * buy_price ELSE 0 END), 0) FROM products",
-                [],
-                |r| r.get(0),
-            )?;
+            let closing_inv_value = Self::compute_closing_inventory_value(&old_conn)?;
 
             let settings: (i64, String, String, String, String) = old_conn.query_row(
                 "SELECT id, store_name, address, phone, receipt_footer FROM store_settings WHERE id = 1",
@@ -771,4 +786,38 @@ pub fn format_period_label_id(year: i32, month: u32) -> String {
         _ => "Bulan",
     };
     format!("{} {}", month_name, year)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn closing_inventory_value_excludes_recipe_backed_menus() {
+        let conn = Connection::open_in_memory().unwrap();
+        DbManager::migrate_monthly_db(&conn).unwrap();
+        DbManager::seed_initial_store_if_empty(&conn).unwrap();
+
+        conn.execute(
+            "INSERT INTO products (id, sku, name, category_id, product_type, buy_price, sell_price, stock, min_stock, unit, updated_at)
+             VALUES
+               (1, 'mnu1', 'Kopi Hitam Manis', 2, 'MENU', 2000, 3000, 100, 5, 'gelas', '2026-12-08 00:00:00'),
+               (2, '1', 'Biji Kopi', 5, 'RAW_MATERIAL', 100, 0, 100, 5, 'gram', '2026-12-08 00:00:00'),
+               (3, '2', 'Gula Pasir', 5, 'RAW_MATERIAL', 100, 0, 100, 5, 'gram', '2026-12-08 00:00:00'),
+               (4, 'mnu2', 'Air Mineral Botol', 3, 'MENU', 2000, 5000, 10, 5, 'botol', '2026-12-08 00:00:00')",
+            [],
+        )
+        .unwrap();
+
+        conn.execute(
+            "INSERT INTO product_recipes (menu_product_id, ingredient_product_id, qty_needed)
+             VALUES (1, 2, 5), (1, 3, 5)",
+            [],
+        )
+        .unwrap();
+
+        let total = DbManager::compute_closing_inventory_value(&conn).unwrap();
+        // 100*100 (Biji Kopi) + 100*100 (Gula Pasir) + 10*2000 (Air Mineral non-resep) = 40000
+        assert!((total - 40000.0).abs() < 1e-6);
+    }
 }

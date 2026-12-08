@@ -22,6 +22,7 @@ import type {
   TransactionRecord,
 } from '../types/pos';
 import {
+  calculateInventoryValuation,
   calculateUnitHpp,
   computeNextPeriod,
   formatInvoiceNumber,
@@ -1316,10 +1317,10 @@ export class BrowserMultiDbEngine {
       }
     }
 
-    const closingInventoryValue = db.products.reduce(
-      (sum, p) => sum + Math.max(0, p.stock) * p.buyPrice,
-      0
-    );
+    const closingInventoryValue = calculateInventoryValuation(
+      db.products,
+      db.recipes
+    ).realAssetValue;
     const lowStockCount = db.products.filter((p) => p.stock <= p.minStock).length;
 
     return {
