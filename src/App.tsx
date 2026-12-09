@@ -305,7 +305,7 @@ export default function App() {
   }
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-white text-[#09090B]">
+    <div className="h-dvh w-full flex flex-col overflow-hidden bg-white text-[#09090B] pb-[env(safe-area-inset-bottom)]">
       <TopNav
         activeTab={activeTab}
         onSelectTab={setActiveTab}
