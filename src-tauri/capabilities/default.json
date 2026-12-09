@@ -1,13 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capability permissions for KasirFNB including cross-platform autostart and local data folder opener",
+  "description": "Default capability permissions for KasirFNB across desktop and mobile",
   "windows": ["main"],
   "permissions": [
     "core:default",
-    "autostart:allow-enable",
-    "autostart:allow-disable",
-    "autostart:allow-is-enabled",
     "opener:allow-open-path",
     "opener:allow-reveal-item-in-dir"
   ]
